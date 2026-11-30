@@ -6,6 +6,8 @@ const getClientsPage = initTestSuite(ClientsPage);
 
 const contact = { firstName: "Alex", lastName: "Muster" };
 const editedLastName = "Beispiel";
+const profile = { name: "E2E Profile", paymentTermDays: "10", accountCode: "3200" };
+const editedProfile = { paymentTermDays: "45", accountCode: "3600" };
 
 test("signs up and creates an organization", async () => {
   const clientsPage = getClientsPage();
@@ -61,6 +63,64 @@ test("deletes the contact", async () => {
   await clientsPage.deleteContact();
 
   await clientsPage.assertNoContact();
+});
+
+test("opens the billing profiles of the client", async () => {
+  const clientsPage = getClientsPage();
+
+  await clientsPage.openProfilesTab();
+
+  await clientsPage.assertNoProfile();
+});
+
+test("adds a billing profile", async () => {
+  const clientsPage = getClientsPage();
+
+  await clientsPage.addProfile(profile);
+
+  await clientsPage.assertProfile({
+    texts: [profile.name, profile.paymentTermDays, profile.accountCode],
+  });
+});
+
+test("edits the settings and the account of the billing profile", async () => {
+  const clientsPage = getClientsPage();
+
+  await clientsPage.editProfile(editedProfile);
+
+  await clientsPage.assertProfile({
+    texts: [profile.name, editedProfile.paymentTermDays, editedProfile.accountCode],
+    missingTexts: [profile.accountCode],
+  });
+});
+
+test("clears the settings and the account of the billing profile", async () => {
+  const clientsPage = getClientsPage();
+
+  await clientsPage.clearProfile();
+
+  await clientsPage.assertProfile({
+    texts: [profile.name],
+    missingTexts: [editedProfile.paymentTermDays, editedProfile.accountCode],
+  });
+});
+
+test("adds settings and an account to the billing profile without any", async () => {
+  const clientsPage = getClientsPage();
+
+  await clientsPage.editProfile(editedProfile);
+
+  await clientsPage.assertProfile({
+    texts: [profile.name, editedProfile.paymentTermDays, editedProfile.accountCode],
+  });
+});
+
+test("deletes the billing profile", async () => {
+  const clientsPage = getClientsPage();
+
+  await clientsPage.deleteProfile();
+
+  await clientsPage.assertNoProfile();
 });
 
 test("goes back to the details of the client", async () => {
