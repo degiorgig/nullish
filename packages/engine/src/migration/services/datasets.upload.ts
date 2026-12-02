@@ -4,7 +4,7 @@ import { createForeignAccountingProvider } from "@usenullish/nullish-migration";
 import { MigrationDatasetType, MigrationStatus } from "@usenullish/nullish-schema/db";
 import { MigrationSchema } from "@usenullish/nullish-schema/migration";
 import type { Records } from "@usenullish/nullish-schema/records";
-import type { Services } from "@usenullish/nullish-schema/services";
+import { type Services, ServicesSchema } from "@usenullish/nullish-schema/services";
 import { EngineError } from "../../errors";
 import { ServiceContext } from "../../_service/service";
 import { getMigration } from "../_helpers/migrations";
@@ -13,7 +13,9 @@ import { getDataset, insertDataset, updateDataset } from "../_helpers/datasets";
 type Migration = Records["Migration"]["Migrations"]["Select"];
 type Dataset = Records["Migration"]["Datasets"]["Select"];
 type InsertDatasets = Records["Migration"]["Datasets"]["Insert"];
+type UploadArgs = Services["Migration"]["Upload"]["Args"];
 type UploadDatasetArgs = Services["Migration"]["UploadDataset"]["Args"];
+type UploadBundleArgs = Extract<UploadArgs, { source: "bundle" }>["upload"];
 type UploadDatasetResult = Services["Migration"]["UploadDataset"]["Result"];
 
 export type UploadDatasetsServiceArgs = DbUserContextArgs & {
@@ -37,26 +39,69 @@ export class UploadDatasetsService extends ServiceContext {
     return new this(args);
   }
 
-  upload(args: UploadDatasetArgs): Promise<Result<UploadDatasetResult>> {
+  upload(args: Extract<UploadArgs, { source: "dataset" }>): Promise<Result<UploadDatasetResult>>;
+  upload(args: Extract<UploadArgs, { source: "bundle" }>): Promise<Result<UploadDatasetResult[]>>;
+
+  upload(args: UploadArgs): Promise<Result<UploadDatasetResult | UploadDatasetResult[]>> {
     return tryCatch(async () => {
       return await this._withAuth(async (tx) => {
         const migration = await getMigration({ tx, id: this.#migrationId });
 
         this.#assertDraft({ migration });
 
-        const data = await this.#parse({ migration, args });
+        const insert = async ({
+          type,
+          name,
+          data,
+        }: Pick<InsertDatasets, "type" | "name" | "data">): Promise<UploadDatasetResult> => {
+          const { data: _data, ...inserted } = await insertDataset({
+            tx,
+            migration,
+            values: { type, name, data },
+          });
 
-        const { type, name } = args;
+          return inserted;
+        };
 
-        const { data: _data, ...uploaded } = await insertDataset({
-          tx,
-          migration,
-          values: { type, name, data },
-        });
+        if (args.source === "dataset") {
+          const { type, name } = args.upload;
 
-        return uploaded;
+          const dataset = await this.#parseDataset({
+            migration,
+            args: args.upload,
+          });
+
+          return await insert({
+            type,
+            name,
+            data: dataset,
+          });
+        }
+
+        const datasets = await this.#parseBundle({ migration, upload: args.upload });
+        return await Promise.all(datasets.map(insert));
       });
     });
+  }
+
+  async #parseBundle({
+    migration,
+    upload: { file, name, types, validOn },
+  }: {
+    migration: Migration;
+    upload: UploadBundleArgs;
+  }): Promise<Pick<InsertDatasets, "type" | "name" | "data">[]> {
+    const bundle = types.map((type) =>
+      ServicesSchema.MigrationSchema.UploadDatasetArgsSchema.parse({ file, name, type, validOn }),
+    );
+
+    return await Promise.all(
+      bundle.map(async (dataset) => ({
+        type: dataset.type,
+        name,
+        data: await this.#parseDataset({ migration, args: dataset }),
+      })),
+    );
   }
 
   replace({
@@ -73,7 +118,7 @@ export class UploadDatasetsService extends ServiceContext {
 
         this.#assertSameType({ dataset, args });
 
-        const data = await this.#parse({ migration, args });
+        const data = await this.#parseDataset({ migration, args });
 
         const { data: _data, ...replaced } = await updateDataset({
           tx,
@@ -86,7 +131,7 @@ export class UploadDatasetsService extends ServiceContext {
     });
   }
 
-  async #parse({
+  async #parseDataset({
     migration: { provider },
     args,
   }: {
