@@ -75,4 +75,4 @@ Then open [http://localhost:5173](http://localhost:5173) in your browser and hav
 
 ## 💬 Contact
 
-Email us at [hi@usenullish.com](mailto:hi@usenullish.com).
+Email us at [hi@nullish.ch](mailto:hi@nullish.ch).
