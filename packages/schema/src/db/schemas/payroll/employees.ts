@@ -7,7 +7,6 @@ import { auditFields } from "../_audit";
 import { organizationPolicies } from "../_policies";
 import { addressFields } from "../_address";
 import { contactFields } from "../_communication";
-import { countryCode } from "../_country";
 import { languageCode } from "../_language";
 import { date } from "../_temporal";
 import { CivilStatus, LegalSex, ResidenceCategory } from "../../constants/employees";
@@ -40,11 +39,7 @@ export const EmployeesSchema = PayrollSchema.table(
     civilStatus: civilStatus().notNull(),
     civilStatusOn: date().notNull(),
     residenceCategory: residenceCategory(),
-    // TODO: rename to optionalAddressFields and extract addressFields() (required)
     ...addressFields(),
-    postalCode: pg.text().notNull(),
-    city: pg.text().notNull(),
-    country: countryCode().notNull(),
     // ISO 3166-2 codes for identifying the principal subdivisions of a country
     // aka canton in Switzerland
     subdivision: pg.varchar({ length: 6 }),
