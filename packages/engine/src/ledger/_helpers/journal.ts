@@ -2,6 +2,7 @@ import {
   assertArrayAtLeastOne,
   assertArrayAtMostOne,
   assertArrayExactlyOne,
+  isArrayAtLeastOne,
   isArrayEmpty,
   isNullish,
   nonNullish,
@@ -13,7 +14,7 @@ import type { SelectManyFilterArgs, Tx } from "@usenullish/nullish-db";
 import { DbSchema } from "@usenullish/nullish-schema/db";
 import { selectMany } from "@usenullish/nullish-db";
 import { type Records, RecordsSchema } from "@usenullish/nullish-schema/records";
-import { and, eq, gte, inArray, lte, notInArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, notInArray, sql, type SQL } from "drizzle-orm";
 import { EngineError } from "../../errors";
 import { ilikeContains } from "../../_query/helpers";
 
@@ -79,12 +80,7 @@ export const findJournalById = async ({
     return undefined;
   }
 
-  const postings = await selectMany({
-    tx,
-    table: DbSchema.Ledger.Journal.PostingsSchema,
-    schema: RecordsSchema.Ledger.PostingsSchema.SelectPostingsSchema,
-    where: eq(DbSchema.Ledger.Journal.PostingsSchema.journalEntryId, entry.id),
-  });
+  const postings = await listOrderedPostings({ tx, journalIds: [entry.id] });
 
   return CompositesSchema.JournalSchema.SelectJournalSchema.parse({ entry, postings });
 };
@@ -110,18 +106,15 @@ export const listJournals = async ({
     ...queryArgs,
   });
 
-  if (isArrayEmpty(entries)) {
+  const journalIds = entries.map(({ id }) => id);
+
+  if (!isArrayAtLeastOne(journalIds)) {
     return [];
   }
 
-  const postings = await selectMany({
+  const postings = await listOrderedPostings({
     tx,
-    table: DbSchema.Ledger.Journal.PostingsSchema,
-    schema: RecordsSchema.Ledger.PostingsSchema.SelectPostingsSchema,
-    where: inArray(
-      DbSchema.Ledger.Journal.PostingsSchema.journalEntryId,
-      entries.map(({ id }) => id),
-    ),
+    journalIds,
   });
 
   return entries.map((entry) =>
@@ -330,14 +323,39 @@ export const listPostings = async ({
   tx: Tx;
   journalId: SelectRecordPosting["journalEntryId"];
 }): Promise<SelectRecordPostings> => {
+  const postings = await listOrderedPostings({ tx, journalIds: [journalId] });
+
+  assertArrayAtLeastOne(postings);
+
+  return postings;
+};
+
+const listOrderedPostings = async ({
+  tx,
+  journalIds,
+}: {
+  tx: Tx;
+  journalIds: [SelectRecordPosting["journalEntryId"], ...SelectRecordPosting["journalEntryId"][]];
+}) => {
+  const where =
+    journalIds.length > 1
+      ? inArray(DbSchema.Ledger.Journal.PostingsSchema.journalEntryId, journalIds)
+      : eq(DbSchema.Ledger.Journal.PostingsSchema.journalEntryId, journalIds[0]);
+
   const postings = await selectMany({
     tx,
     table: DbSchema.Ledger.Journal.PostingsSchema,
     schema: RecordsSchema.Ledger.PostingsSchema.SelectPostingsSchema,
-    where: eq(DbSchema.Ledger.Journal.PostingsSchema.journalEntryId, journalId),
+    where,
+    orderBy: [
+      // Similarly to invoices with lines, we want to show postings as the user adds them to their journal.
+      asc(DbSchema.Ledger.Journal.PostingsSchema.createdAt),
+      // Debit and credit ordering is here as fallback in case some postings have similar created_at date
+      // which can be the case with early alpha version of the application.
+      desc(DbSchema.Ledger.Journal.PostingsSchema.debit),
+      desc(DbSchema.Ledger.Journal.PostingsSchema.credit),
+    ],
   });
-
-  assertArrayAtLeastOne(postings);
 
   return postings;
 };
