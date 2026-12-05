@@ -42,6 +42,9 @@ Postgres fires the triggers of the same event on a table in the alphabetical ord
 | `AFTER INSERT ON core.organizations` | `seed_wage_types_on_organization_created`            | `seed_default_accounts_on_organization_created` | The wage types are booked on the seeded accounts                             |
 | `AFTER INSERT ON core.vat_methods`   | `seed_payment_method_vat_rates_after_methods_change` | `seed_common_vat_rates_after_methods_insert`    | The common rates are seeded first, unless the organization already has rates |
 
+> [!NOTE]
+> The migrations themselves run in the order of their timestamps. One of them depends on another: `20261201090157_rule_vat_rates_declaration_box` must run after `20261201090156_seed_vat_rates_declaration_box`, which sets the box of the existing rates.
+
 ### List
 
 | Migration                                                                                                                                                                               | Change  | Domain       | Type       | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
