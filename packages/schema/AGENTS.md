@@ -9,6 +9,10 @@ Drizzle tables and every Zod schema of the project, from the database rows to th
 - `composites`: multi-table shapes, e.g. the journal (an entry with its postings).
 - `server`: API schemas and codecs (`ApiSchema.X`), the `Api[X]["Server" | "Client"]` types and the shared `CommonSchema` (list query, route params).
 
+## Tables
+
+- A reference to another table is a helper next to that table, named after what it allows: `…IdReference` is required, `…IdReferenceOptional` is nullable and `…IdCascadeReference` deletes the row with its parent. When both exist, the required one wraps the optional one: `accountIdReference = () => accountIdReferenceOptional().notNull()`.
+
 ## Records
 
 - Enum columns are refined with a `refine…Enums` object because Drizzle does not infer them.
