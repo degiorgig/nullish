@@ -13,6 +13,7 @@ import { ClientsContext } from "~/context/contexts/clients.context";
 import { SubscriptionContext } from "~/context/contexts/subscription.context";
 import { loadOrganizationData } from "~/context/loaders/organization.loader.server";
 import { UnscopedPath } from "~/navigation";
+import { useRevalidateOnVisible } from "~/kit/router/revalidate-on-visible.hook";
 
 export const loader = async (args: Route.LoaderArgs) => {
   return await loadOrganizationData(args);
@@ -27,6 +28,7 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({
 
 const Layout = ({ loaderData }: Route.ComponentProps) => {
   const organizations = useOrganizations();
+  useRevalidateOnVisible();
   const organization = organizations?.find((org) => org.id === loaderData.orgId);
 
   if (isNullish(organization)) {

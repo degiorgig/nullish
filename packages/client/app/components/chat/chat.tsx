@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRevalidator } from "react-router";
 import type { Api } from "@usenullish/nullish-schema/server";
 import { ArrowUp, LoaderCircle } from "lucide-react";
 import { cn } from "cn";
@@ -66,6 +67,7 @@ export const Chat = ({
 }) => {
   const { i18n } = useI18n();
   const { enabled } = useAssistant();
+  const { revalidate } = useRevalidator();
 
   const [conversationId, setConversationId] = useState<
     Api["Chat"]["Client"]["ChatRequest"]["conversationId"]
@@ -141,6 +143,7 @@ export const Chat = ({
     setPending(true);
 
     streamedText.current = "";
+    let calledTools = false;
 
     const commitAnswer = () => {
       if (streamedText.current === "") {
@@ -175,6 +178,7 @@ export const Chat = ({
           break;
         case "tool_result":
         case "tool_error":
+          calledTools = true;
           setActivity(null);
           break;
         case "error":
@@ -192,6 +196,10 @@ export const Chat = ({
 
     setActivity(null);
     setPending(false);
+
+    if (calledTools) {
+      await revalidate();
+    }
   };
 
   return (
